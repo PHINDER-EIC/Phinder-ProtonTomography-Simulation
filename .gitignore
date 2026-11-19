@@ -14,6 +14,7 @@ results/
 
 # Generated configurations (they can be regenerated with makeConfiguration.py)
 ProtonTomographySimulator/data/*.json
+ProtonTomographySimulator/data/simpleConf_NN
 !ProtonTomographySimulator/data/confExample.json
 
 # Plots produced by the analysis macros

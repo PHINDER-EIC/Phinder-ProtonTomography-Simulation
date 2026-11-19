@@ -39,7 +39,7 @@ def parse_input(text):
     return Path(path), float(energy)
 
 
-def load_run(path, dt_ns, i_start, i_end):
+def load_run(path, dt_ns, i_start, i_end, sum_fibers=False):
     """Read one ROOT file and return only the events with the 8 channels.
 
     Returns (X, event_numbers, n_events_with_signal, charge_lost_fraction, energy_first_hit).
@@ -48,8 +48,10 @@ def load_run(path, dt_ns, i_start, i_end):
         nw = f["nwCurrent"].arrays(["eventNumber", "det", "layer", "fiber", "side", "current"], library="np")
         hits = f["hits"].arrays(["eventNumber", "genTrackID", "time", "kineticEnergy"], library="np")
 
-    if np.any(nw["det"] != 0) or np.any(nw["fiber"] != 0) or np.any(nw["layer"] >= N_LAYERS):
-        raise ValueError(f"{path}: not the simplified detector (1 detector, {N_LAYERS} layers, 1 fiber per layer)")
+    if np.any(nw["det"] != 0) or np.any(nw["layer"] >= N_LAYERS):
+        raise ValueError(f"{path}: not the simplified detector (1 detector, {N_LAYERS} layers)")
+    if np.any(nw["fiber"] != 0) and not sum_fibers:
+        raise ValueError(f"{path}: several fibers per layer; use --sum-fibers")
 
     current = np.stack(nw["current"]).astype(np.float32)          # (rows, n_time_full)
     n_time_full = current.shape[1]
@@ -61,7 +63,7 @@ def load_run(path, dt_ns, i_start, i_end):
     channel = nw["layer"].astype(np.int64) * 2 + (nw["side"] > 0)
     full = np.zeros((len(events), N_CHANNELS, n_time_full), dtype=np.float32)
     present = np.zeros((len(events), N_CHANNELS), dtype=bool)
-    full[row_event, channel] = current
+    np.add.at(full, (row_event, channel), current) # sums all fibers of the same layer end
     present[row_event, channel] = True
 
     # Keep complete events and crop the time window
@@ -90,6 +92,7 @@ def main():
     parser.add_argument("--dt", type=float, default=0.005, help="Nanowire.dt of the simulation JSON [ns]")
     parser.add_argument("--t-start", type=float, default=4.0, help="start of the exported window [ns]")
     parser.add_argument("--t-end", type=float, default=20.0, help="end of the exported window [ns]")
+    parser.add_argument("--sum-fibers", action="store_true", help="sum the fibers of each layer end into one channel")
     args = parser.parse_args()
 
     i_start = int(round(args.t_start / args.dt))
@@ -101,7 +104,7 @@ def main():
     X_all, y_all, energy_all, e_first_all, event_all, file_all = [], [], [], [], [], []
 
     for k, (path, energy) in enumerate(args.inputs):
-        X, events, n_signal, charge_lost, e_first = load_run(path, args.dt, i_start, i_end)
+        X, events, n_signal, charge_lost, e_first = load_run(path, args.dt, i_start, i_end, args.sum_fibers)
         label = int(np.searchsorted(class_energies, energy))
         print(f"{path}: {energy:g} MeV -> class {label}: {len(X)}/{n_signal} complete events "
               f"({len(X) / n_signal:.1%}), charge outside [{args.t_start:g}, {args.t_end:g}] ns = {charge_lost:.2%}, "
