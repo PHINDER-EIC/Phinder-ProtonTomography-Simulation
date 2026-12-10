@@ -90,8 +90,10 @@ ConfigurationGeometry::ConfigurationGeometry(G4String file) {
 
         nwDt       = root["Nanowire"].get("dt", 0.005).asDouble();
         nwTmax     = root["Nanowire"].get("tmax", 30.0).asDouble();
-        nwTauRise  = root["Nanowire"].get("tauRise", 0.6).asDouble();
-        nwTauDecay = root["Nanowire"].get("tauDecay", 1.0).asDouble();
+        nwSigma    = root["Nanowire"].get("sigma", 0.2953).asDouble(); // ns, EMG Gaussian width
+        nwTau      = root["Nanowire"].get("tau", 0.7888).asDouble(); // ns, EMG exponential tail
+        nwMu       = root["Nanowire"].get("mu", 4 * nwSigma).asDouble(); // ns, EMG Gaussian centre
+        nwJitter   = root["Nanowire"].get("jitterFWHM", 0.017).asDouble(); // ns, 0 = no jitter
         nwResp     = root["Nanowire"].get("responsivity", 0.01).asDouble();   // nA/photon
         nwTOffset  = root["Nanowire"].get("tOffset", 5.0).asDouble();
         nwMinPhot  = root["Nanowire"].get("minPhotons", 1).asInt();

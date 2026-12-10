@@ -2,6 +2,7 @@
 
 #include "G4AnalysisManager.hh"
 #include "G4Exception.hh"
+#include "Randomize.hh"
 
 #include <algorithm>
 #include <cmath>
@@ -10,36 +11,51 @@
 // Constructor: precomputes the bin-averaged single-photon kernel       //
 // (same as bin_averaged_pulse in nanowire_detector_stage7.py)          //
 //----------------------------------------------------------------------//
-NanowireReadout::NanowireReadout(double dt_ns, double tmax_ns, double tauRise_ns, double tauDecay_ns,
-                                 double responsivity_nA, double tOffset_ns, int minPhotons_)
-    : dt(dt_ns), tmax(tmax_ns), tauR(tauRise_ns), tauD(tauDecay_ns),
-      R(responsivity_nA), tOffset(tOffset_ns), minPhotons(minPhotons_) {
+
+NanowireReadout::NanowireReadout(double dt_ns, double tmax_ns, double sigma_ns, double tau_ns, double mu_ns, double jitterFWHM_ns, double responsivity_nA, double tOffset_ns, int minPhotons_) : dt(dt_ns), tmax(tmax_ns), sigma(sigma_ns), tau(tau_ns), mu(mu_ns), sigmaJ(jitterFWHM_ns / 2.354820045), R(responsivity_nA), tOffset(tOffset_ns), minPhotons(minPhotons_) {
 
     if(dt <= 0 || tmax <= 0)
         G4Exception("NanowireReadout", "NW001", FatalException, "Nanowire dt and tmax must be positive");
-    if(tauR <= 0 || tauR >= tauD)
-        G4Exception("NanowireReadout", "NW002", FatalException, "Nanowire tauRise must be positive and smaller than tauDecay");
+    if(sigma <= 0 || tau <= 0 || sigmaJ < 0)
+        G4Exception("NanowireReadout", "NW002", FatalException, "Nanowire sigma and tau must be positive, jitter >= 0");
 
     nTime = (int)std::lround(tmax / dt);
-    if(nTime < 1 || std::abs(nTime * dt - tmax) > 1e-9)
-        G4Exception("NanowireReadout", "NW003", FatalException, "Nanowire tmax must be an integer multiple of dt");
+    if(nTime < 1 || std::abs(nTime * dt - tmax) > 1e-9 )
+        G4Exception("NanowireReadout", "NW003", FatalException, "NanowireReadout tmax must be an integer multiple of dt");
 
-    double tPeak = tauR * tauD / (tauD - tauR) * std::log(tauD / tauR);
-    peak = std::exp(-tPeak / tauD) - std::exp(-tPeak / tauR);
+    // The EMG peak has no closed form: search it numerically (0.1 ps steps)
+    peak = 0;
+    for(double t = 0; t < mu + 10 * tau; t += 1e-4) peak = std::max(peak, Pdf(t));
 
-    kernel.resize(nTime);
-    for(int n = 0; n < nTime; n++)
-        kernel[n] = R * (PulseIntegral(n * dt) - PulseIntegral(n * dt - dt)) / dt;
+    // Fine kernel: kernel[j] = mean current over a bin of width dt ending j*h after the photon, h = dt/nSub
+    double h = dt / nSub;
+    kernel.resize(nTime * nSub);
+    for(int j = 0; j < nTime * nSub; j++)
+        kernel[j] = R * (PulseIntegral(j * h) - PulseIntegral(j * h - dt)) / dt;
 
-    current.assign(nTime, 0.f);   // Size fixed here: the ntuple column is bound to this vector
+    current.assign(nTime, 0.f); // Size fixed here: the ntuple column is bound to this vector
+}
+
+
+//----------------------------------------------------------------------//
+// Exponentially Modified Gaussian (Gibson et al. 2019), unnormalized   //
+//----------------------------------------------------------------------//
+double NanowireReadout::Pdf(double t) const {
+    double lambda = 1. / tau;
+    return 0.5 * lambda * std::exp(0.5 * lambda * (2 * mu + lambda * sigma * sigma - 2 * t)) * std::erfc((mu + lambda * sigma * sigma - t) / (std::sqrt(2.) * sigma));
 }
 
 //----------------------------------------------------------------------//
-// Integral of the unit-peak bi-exponential pulse from 0 to t [ns]      //
+// Integral of the unit-peak EMG pulse from 0 to t [ns] (EMG CDF)       //
 //----------------------------------------------------------------------//
+
 double NanowireReadout::PulseIntegral(double t) const {
-    if(t <= 0) return 0.;
-    return (tauD * (1 - std::exp(-t / tauD)) - tauR * (1 - std::exp(-t / tauR))) / peak;
+    if (t <= 0) return 0.;
+    double lambda = 1. / tau;
+    double z = (t - mu) / sigma;
+    double gauss = 0.5 * std::erfc(-z / std::sqrt(2.));
+    double expo = 0.5 * std::exp(lambda * (2 * mu + lambda * sigma * sigma - 2 * t) / 2) * std::erfc((-z + lambda * sigma)/std::sqrt(2.));
+    return (gauss - expo) / peak;
 }
 
 //----------------------------------------------------------------------//
@@ -83,12 +99,18 @@ void NanowireReadout::FillNtuple(int ntupleId, int eventNumber) {
         }
         if(nPhotons == 0 || nPhotons < minPhotons) continue;
 
-        //Convolution with the kernel, only over the bins that have photons
-        for(int k = 0; k < nTime; k++) {
+        //Convolution with the kernel. Jitter per bin: all photons of bin k share one Gaussian delay
+        for(int k=0; k < nTime; k++){
             if(counts[k] == 0) continue;
-            for(int n = k; n < nTime; n++) I[n] += counts[k] * kernel[n - k];
+            long s = (sigmaJ > 0) ? std::lround(G4RandGauss::shoot(0., sigmaJ) / (dt / nSub)) : 0;
+            for (int n=k; n < nTime; n++){
+                long j = (long)(n - k) * nSub - s;
+                if(j < 0) continue;
+                if(j >= (long)kernel.size()) break;
+                I[n] += counts[k] * kernel[j];
+            }
         }
-        for(int n = 0; n < nTime; n++) current[n] = (float)I[n];
+        for(int n=0; n < nTime; n++) current[n] = (float)I[n];
 
         man->FillNtupleIColumn(ntupleId, 0, eventNumber);
         man->FillNtupleIColumn(ntupleId, 1, std::get<0>(key));   // det

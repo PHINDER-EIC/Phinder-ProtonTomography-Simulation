@@ -67,7 +67,7 @@ public:
     G4bool killPhotons;
     G4bool storeExitPhotons;
     G4bool storePhotons;
-    G4double nwDt, nwTmax, nwTauRise, nwTauDecay, nwResp, nwTOffset;
+    G4double nwDt, nwTmax, nwSigma, nwTau, nwMu, nwJitter, nwResp, nwTOffset;
     G4int nwMinPhot;
     
     void Print();

@@ -110,9 +110,7 @@ int main(int argc,char** argv) {
 
     runManager->SetUserAction(myPrimaryGeneratorAction);
 
-    NanowireReadout *readout = new NanowireReadout(geomConf->nwDt, geomConf->nwTmax,
-        geomConf->nwTauRise, geomConf->nwTauDecay, geomConf->nwResp,
-        geomConf->nwTOffset, geomConf->nwMinPhot);
+    NanowireReadout *readout = new NanowireReadout(geomConf->nwDt, geomConf->nwTmax, geomConf->nwSigma, geomConf->nwTau, geomConf->nwMu, geomConf->nwJitter, geomConf->nwResp, geomConf->nwTOffset, geomConf->nwMinPhot);
 
     RunAction *myRunAction = new RunAction(nameOfOutputFile, readout);
     if(myRunAction == NULL) {
