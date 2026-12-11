@@ -125,7 +125,7 @@ if __name__=='__main__':
     nanowire = dict()
     nanowire['dt'] = 0.005          # ns, same as FIXED_DT of the network
     nanowire['tmax'] = 30.0         # ns, must be a multiple of dt
-    nanowire['sigma'] = 0.2953       # ns, EMG Gaussian width (fit to Gibson eeet al. 2019)
+    nanowire['sigma'] = 0.2953       # ns, EMG Gaussian width (fit to Gibson et al. 2019)
     nanowire['tau'] = 0.7888         # ns, EMG exponential tail
     nanowire['mu'] = 4 * 0.2953      # ns, EMG centre
     nanowire['jitterFWHM'] = 0.017   # ns, Gaussian timing jitter, one delay per bin
