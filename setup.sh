@@ -68,7 +68,16 @@ if [ $HOSTNAME == "login2.ifca.es" ] && [ $USER == "lopezr" ]; then
     source /gpfs/users/parbol/root_v6.28.04-install/bin/thisroot.sh
 fi
 
-
+if [ $HOSTNAME == "login2.ifca.es" ] && [ $USER == "nbabio" ]; then
+    echo "Setting up environment in login2"
+    source /gpfs/users/parbol/virtualEnvs/python3.9/bin/activate
+    export G4INSTALLDIR=/gpfs/users/parbol/geant4-v11.1.2-install
+    export G4WORKDIR=/gpfs/users/nbabio/Phinder-ProtonTomography/
+    export JSONCPPDIR=/gpfs/users/parbol/jsoncpp/
+    source $G4INSTALLDIR/bin/geant4.sh
+    export PYTHONPATH=$G4WORKDIR/MuonGeneration/dataAnalysis/
+    source /gpfs/users/parbol/root_v6.28.04-install/bin/thisroot.sh
+fi
 
 if [ $HOSTNAME == "Quesada" ]; then
     echo "Setting up environment in Quesada"
